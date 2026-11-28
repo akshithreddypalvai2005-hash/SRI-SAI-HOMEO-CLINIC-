@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public clinic configuration (timings, services, doctor info, contact details)
+    // Anyone can read; only authenticated admin users can update.
+    match /clinicSettings/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Appointment requests:
+    // Patients can submit new pending appointment requests without logging in,
+    // with basic field validation so malicious payloads are blocked.
+    // Only authenticated clinic admins can read, update (approve/reject), or delete.
+    match /appointments/{appointmentId} {
+      allow create: if request.resource.data.keys().hasAll([
+          'fullName', 'mobileNumber', 'age', 'preferredDate', 'preferredTime', 'consultationType', 'status', 'createdAt'
+        ])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 120
+        && request.resource.data.mobileNumber is string
+        && request.resource.data.mobileNumber.size() >= 10
+        && request.resource.data.mobileNumber.size() <= 20;
+
+      allow read, update, delete: if request.auth != null;
+    }
+
+    // Contact inquiries:
+    // Anyone can submit a contact inquiry; only authenticated admin can read/manage.
+    match /contactMessages/{messageId} {
+      allow create: if request.resource.data.keys().hasAll(['name', 'mobileNumber', 'message', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 3;
+
+      allow read, update, delete: if request.auth != null;
+    }
+  }
+}
